@@ -34,6 +34,8 @@ def _as_text(result):
 
 
 def run_agent(user_message, messages=None, max_steps=6, verbose=True):
+    if max_steps < 1:
+        raise ValueError("max_steps must be positive")
     msgs = messages if messages is not None else new_messages(SYSTEM_PROMPT, user_message)
     tools = get_tools_schema()
 
@@ -54,9 +56,10 @@ def run_agent(user_message, messages=None, max_steps=6, verbose=True):
             try:
                 args = json.loads(tc.function.arguments or "{}")
             except json.JSONDecodeError:
-                args = {}
+                args = None
 
-            result = execute(tc.function.name, args)
+            result = (execute(tc.function.name, args) if isinstance(args, dict)
+                      else {"error": "工具参数必须是合法 JSON 对象，未执行工具"})
             payload = _as_text(result)
 
             if verbose:
@@ -66,4 +69,13 @@ def run_agent(user_message, messages=None, max_steps=6, verbose=True):
                 {"role": "tool", "tool_call_id": tc.id, "content": payload}
             )
 
-    return "（已达到最大步数，任务可能还没完成）", msgs
+    # The final request has no tools and only summarizes recorded results.
+    try:
+        summary = chat(msgs + [{"role": "system", "content":
+            "工具调用轮数已达上限。根据已有结果总结已完成和未完成事项，不要声称未执行的操作已完成。"}], tools=None)
+        answer = summary.content or "模型未提供总结，请检查执行记录中的已完成事项。"
+    except Exception:
+        answer = "最终总结请求失败；已执行的工具不会重试，请检查执行记录。"
+    answer += "\n（已达到工具调用轮数上限，本轮停止执行工具。）"
+    msgs.append({"role": "assistant", "content": answer})
+    return answer, msgs

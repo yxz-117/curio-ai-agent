@@ -5,6 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import re
 from pathlib import Path
+from uuid import UUID
+from pydantic import Field
 
 import project_tools
 from core import run_agent
@@ -26,7 +28,7 @@ async def sqlite_global_err_handler(request: Request, exc: sqlite3.Error):
     return JSONResponse(
         status_code=503,
         content={
-            "detail": f"数据库操作失败（{exc.__class__.__name__}）。本次操作没有保存，也没有创建任何项目或任务。请检查 curio.db 是否被设为只读或被占用。"
+            "detail": f"数据库操作失败（{exc.__class__.__name__}）。此前步骤可能已经保存，请刷新核对后再重试。请检查数据库是否只读或被占用。"
         }
     )
 
@@ -38,8 +40,8 @@ app.add_middleware(
 )
 
 class ChatIn(BaseModel):
-    message: str
-    session_id: str = "default"
+    message: str = Field(min_length=1, max_length=20000)
+    session_id: UUID
 
 class TaskPatch(BaseModel):
     status: str
@@ -112,7 +114,9 @@ def build_history(messages):
 
 @app.post("/api/chat", summary="与 Agent 对话")
 def chat(inp: ChatIn):
-    sid = inp.session_id or "default"
+    sid = str(inp.session_id)
+    if not inp.message.strip():
+        raise HTTPException(status_code=422, detail="消息不能为空")
     history = load_messages(sid)
     if not history:
         history = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -129,13 +133,13 @@ def chat(inp: ChatIn):
     return {
         "answer": answer,
         "message_count": len(messages),
-        "trace": build_trace(messages),
+        "trace": build_trace(messages[start:]),
         "session_id": sid,
     }
 
 @app.get("/api/session/messages", summary="读取对话历史")
-def session_messages(session_id: str = "default"):
-    return build_history(load_messages(session_id))
+def session_messages(session_id: UUID):
+    return build_history(load_messages(str(session_id)))
 
 @app.get("/api/health", summary="健康检查")
 def health():

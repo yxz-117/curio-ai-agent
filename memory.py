@@ -6,9 +6,10 @@
 
 import json
 import sqlite3
+import os
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent / "curio.db"
+DB_PATH = Path(os.environ.get("CURIO_DB_PATH", Path(__file__).parent / "curio.db"))
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (

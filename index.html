@@ -52,6 +52,11 @@
   .task select{font:inherit;font-size:12px;padding:3px 4px;border:1px solid #d9d5cc;border-radius:5px;background:var(--card)}
   .priority{font-size:11px;padding:1px 5px;border-radius:4px;background:#f2f1ed;color:#6d6960}
   a#export{display:inline-block;margin-top:14px;font-size:13px;color:var(--accent)}
+  #chat-col{min-width:0}
+  .bubble,.task .title,#p-name,#p-meta{overflow-wrap:anywhere}
+  textarea{min-width:0}
+  @media(max-width:900px){main{grid-template-columns:190px minmax(0,1fr)}#tasks-col{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}}
+  @media(max-width:560px){body{height:auto;min-height:100vh}main{display:flex;flex-direction:column}aside{max-height:180px;border-right:0;border-bottom:1px solid var(--line)}header{flex-wrap:wrap}#chat-col{overflow:visible}.bubble{max-width:100%}.task{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -87,6 +92,12 @@
 </main>
 
 <script>
+const sessionKey = "curio.sessionId";
+let sessionId = localStorage.getItem(sessionKey);
+if (!sessionId || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) {
+  sessionId = crypto.randomUUID();
+  localStorage.setItem(sessionKey, sessionId);
+}
 let projects = [];
 let activeId = null;
 let historyItems = [];
@@ -282,7 +293,7 @@ function renderHistory() {
 }
 
 async function loadHistory() {
-  historyItems = await api("/api/session/messages");
+  historyItems = await api("/api/session/messages?session_id=" + encodeURIComponent(sessionId));
   renderHistory();
 }
 
@@ -338,7 +349,7 @@ document.getElementById("chat-form").addEventListener("submit", async (e) => {
     const data = await api("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text })
+      body: JSON.stringify({ message: text, session_id: sessionId })
     });
 
     const touched = touchedProjectIds(data.trace);
