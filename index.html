@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Curio — Turn Your Ideas Into Reality.</title>
+<style>
+  :root{--bg:#f6f5f2;--card:#fff;--line:#e5e2dc;--ink:#1f2421;--muted:#8a8578;--accent:#0f766e;--soft:#e8f4f1}
+  *{box-sizing:border-box}
+  body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font-family:system-ui,"Microsoft YaHei",sans-serif}
+  header{display:flex;align-items:baseline;gap:12px;padding:14px 22px;background:var(--card);border-bottom:1px solid var(--line)}
+  header h1{margin:0;font-size:17px;letter-spacing:.5px}
+  header span{font-size:12px;color:var(--muted)}
+  main{flex:1;min-height:0;display:grid;grid-template-columns:250px 1fr 350px}
+  aside,#chat-col,#tasks-col{padding:16px 18px;overflow-y:auto}
+  aside{background:var(--card);border-right:1px solid var(--line)}
+  #tasks-col{background:var(--card);border-left:1px solid var(--line)}
+  h2{margin:0 0 12px;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+  ul{list-style:none;margin:0;padding:0}
+  #projects li{padding:9px 10px;border-radius:6px;cursor:pointer;font-size:14px;border:1px solid transparent;margin-bottom:4px}
+  #projects li:hover{background:#f2f1ed}
+  #projects li.active{background:var(--soft);border-color:var(--accent);color:#0b5d56}
+  .empty{color:#a8a49a;font-size:13px;line-height:1.7}
+  #new-btn{width:100%;margin-bottom:12px;padding:8px;border:1px dashed #cfcbc2;border-radius:6px;background:transparent;color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
+  #new-btn:hover{border-color:var(--accent);color:var(--accent)}
+  #chat-log{display:flex;flex-direction:column;gap:10px}
+  .bubble{padding:10px 12px;border-radius:8px;font-size:14px;line-height:1.65;max-width:94%}
+  .bubble strong{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px}
+  .bubble p{margin:0;white-space:pre-wrap}
+  .bubble.me{align-self:flex-end;background:var(--accent);color:#fff}
+  .bubble.me strong{color:#cdeae4}
+  .bubble.ai{align-self:flex-start;background:var(--card);border:1px solid var(--line)}
+  .bubble.err{align-self:flex-start;background:#fdeceb;border:1px solid #f3c5c2;color:#a13a33}
+  details{margin-top:8px;font-size:12px}
+  summary{cursor:pointer;color:var(--accent);font-size:12px}
+  .step{margin:8px 0 0;padding:8px 10px;background:#faf9f6;border:1px solid var(--line);border-radius:6px}
+  .step-head{font-weight:600;margin-bottom:4px}
+  .step code{display:block;font-size:11px;color:#5a564d;word-break:break-all;line-height:1.5}
+  form{display:flex;gap:8px;margin-top:14px}
+  textarea{flex:1;height:56px;padding:10px;font:inherit;font-size:14px;resize:none;border:1px solid #d9d5cc;border-radius:8px;background:var(--card)}
+  textarea:focus{outline:2px solid #0f766e33;border-color:var(--accent)}
+  button.send{padding:0 20px;border:0;border-radius:8px;background:var(--accent);color:#fff;font:inherit;font-size:14px;cursor:pointer}
+  button.send:disabled{background:#9dbdb7;cursor:default}
+  #p-name{font-size:15px;font-weight:600;margin-bottom:4px}
+  #p-meta{font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.6}
+  .bar{height:6px;background:#eeece7;border-radius:4px;overflow:hidden;margin-bottom:6px}
+  .bar > i{display:block;height:100%;background:var(--accent);width:0}
+  #progress-text{font-size:12px;color:var(--muted);margin-bottom:14px}
+  .task{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px dashed #eae7e0;font-size:13px}
+  .task .title{flex:1}
+  .task select{font:inherit;font-size:12px;padding:3px 4px;border:1px solid #d9d5cc;border-radius:5px;background:var(--card)}
+  .priority{font-size:11px;padding:1px 5px;border-radius:4px;background:#f2f1ed;color:#6d6960}
+  a#export{display:inline-block;margin-top:14px;font-size:13px;color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Curio</h1>
+  <span>Turn Your Ideas Into Reality.</span>
+</header>
+<main>
+  <aside>
+    <h2>项目</h2>
+    <button id="new-btn">＋ 新建项目（在中间描述）</button>
+    <ul id="projects"></ul>
+  </aside>
+
+  <section id="chat-col">
+    <h2>和 Curio 说</h2>
+    <div id="chat-log"></div>
+    <form id="chat-form">
+      <textarea id="msg" placeholder="描述你的想法，例如：我想在 7 天内做一部关于数学和宇宙的 AI 短片"></textarea>
+      <button class="send" type="submit">发送</button>
+    </form>
+  </section>
+
+  <div id="tasks-col">
+    <h2>项目进度</h2>
+    <div id="p-name">未选择项目</div>
+    <div id="p-meta"></div>
+    <div class="bar"><i id="bar-fill"></i></div>
+    <div id="progress-text"></div>
+    <div id="tasks"><p class="empty">点击左侧项目查看任务</p></div>
+    <a id="export" href="#" style="display:none">导出 Markdown 计划</a>
+  </div>
+</main>
+
+<script>
+let projects = [];
+let activeId = null;
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+function renderProjects() {
+  const ul = document.getElementById("projects");
+  ul.innerHTML = "";
+  if (!projects.length) {
+    ul.innerHTML = '<li class="empty">还没有项目。<br>在中间描述一个想法，Curio 会创建。</li>';
+    return;
+  }
+  projects.forEach(p => {
+    const li = document.createElement("li");
+    li.textContent = "#" + p.id + " " + p.name;
+    if (p.id === activeId) li.className = "active";
+    li.onclick = () => selectProject(p.id);
+    ul.appendChild(li);
+  });
+}
+
+async function loadProjects() {
+  projects = await api("/api/projects");
+  renderProjects();
+  return projects;
+}
+
+async function selectProject(id) {
+  activeId = id;
+  renderProjects();
+
+  const p = await api("/api/projects/" + id);
+  document.getElementById("p-name").textContent = "#" + p.id + " " + p.name;
+  document.getElementById("p-meta").textContent =
+    [p.description, p.deadline ? "截止 " + p.deadline : "无截止日期"].filter(Boolean).join(" · ");
+
+  const total = p.tasks.length;
+  const done = p.tasks.filter(t => t.status === "done").length;
+  const pct = total ? Math.round(done / total * 100) : 0;
+  document.getElementById("bar-fill").style.width = pct + "%";
+  document.getElementById("progress-text").textContent = done + " / " + total + " 已完成（" + pct + "%）";
+
+  const box = document.getElementById("tasks");
+  box.innerHTML = "";
+  if (!total) box.innerHTML = '<p class="empty">这个项目还没有任务</p>';
+
+  p.tasks.forEach(t => {
+    const row = document.createElement("div");
+    row.className = "task";
+
+    const badge = document.createElement("span");
+    badge.className = "priority";
+    badge.textContent = t.priority;
+
+    const title = document.createElement("span");
+    title.className = "title";
+    title.textContent = t.title;
+
+    const sel = document.createElement("select");
+    [["todo", "待办"], ["doing", "进行中"], ["done", "已完成"]].forEach(([v, label]) => {
+      const o = document.createElement("option");
+      o.value = v;
+      o.textContent = label;
+      if (t.status === v) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.onchange = async () => {
+      sel.disabled = true;
+      try {
+        await api("/api/tasks/" + t.id, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: sel.value }),
+        });
+        await selectProject(id);
+      } catch (e) {
+        addLog("出错", String(e), true);
+        sel.disabled = false;
+      }
+    };
+
+    row.append(badge, title, sel);
+    box.appendChild(row);
+  });
+
+  const link = document.getElementById("export");
+  link.href = "/api/projects/" + id + "/export";
+  link.style.display = "inline-block";
+}
+
+function addLog(who, text, isErr) {
+  const log = document.getElementById("chat-log");
+  const div = document.createElement("div");
+  div.className = "bubble " + (isErr ? "err" : who === "你" ? "me" : "ai");
+  const h = document.createElement("strong");
+  h.textContent = who;
+  const p = document.createElement("p");
+  p.textContent = text;
+  div.append(h, p);
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+  return div;
+}
+
+function renderTrace(trace) {
+  if (!trace || !trace.length) return null;
+  const d = document.createElement("details");
+  const s = document.createElement("summary");
+  s.textContent = "执行过程（" + trace.length + " 次工具调用）";
+  d.appendChild(s);
+
+  trace.forEach((t, i) => {
+    const row = document.createElement("div");
+    row.className = "step";
+    const head = document.createElement("div");
+    head.className = "step-head";
+    head.textContent = (i + 1) + ". " + t.tool;
+    const args = document.createElement("code");
+    args.textContent = "参数 " + t.args;
+    const res = document.createElement("code");
+    res.textContent = "返回 " + (t.result || "…");
+    row.append(head, args, res);
+    d.appendChild(row);
+  });
+  return d;
+}
+
+document.getElementById("chat-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = document.getElementById("msg");
+  const text = input.value.trim();
+  if (!text) return;
+
+  addLog("你", text);
+  input.value = "";
+
+  const btn = e.target.querySelector("button.send");
+  btn.disabled = true;
+  btn.textContent = "思考中…";
+
+  try {
+    const data = await api("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text }),
+    });
+    const bubble = addLog("Curio", data.answer);
+    const trace = renderTrace(data.trace);
+    if (trace) bubble.appendChild(trace);
+
+    const before = projects.map(p => p.id).join(",");
+    const list = await loadProjects();
+    const after = list.map(p => p.id).join(",");
+    if (after !== before && list.length) {
+      await selectProject(Math.max.apply(null, list.map(p => p.id)));
+    }
+  } catch (err) {
+    addLog("出错", String(err), true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "发送";
+  }
+});
+
+document.getElementById("new-btn").addEventListener("click", () => {
+  const input = document.getElementById("msg");
+  input.value = "";
+  input.focus();
+});
+
+document.getElementById("msg").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    document.getElementById("chat-form").requestSubmit();
+  }
+});
+
+loadProjects();
+</script>
+</body>
+</html>
