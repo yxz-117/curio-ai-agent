@@ -15,7 +15,8 @@
   aside,#chat-col,#tasks-col{padding:16px 18px;overflow-y:auto}
   aside{background:var(--card);border-right:1px solid var(--line)}
   #tasks-col{background:var(--card);border-left:1px solid var(--line)}
-  h2{margin:0 0 12px;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+  h2{margin:0 0 12px;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+  h2 a{text-transform:none;letter-spacing:0;font-size:12px;color:var(--accent);text-decoration:none}
   ul{list-style:none;margin:0;padding:0}
   #projects li{padding:9px 10px;border-radius:6px;cursor:pointer;font-size:14px;border:1px solid transparent;margin-bottom:4px}
   #projects li:hover{background:#f2f1ed}
@@ -66,7 +67,7 @@
   </aside>
 
   <section id="chat-col">
-    <h2>和 Curio 说</h2>
+    <h2><span>和 Curio 说</span><a id="filter-toggle" href="#" style="display:none">显示全部对话</a></h2>
     <div id="chat-log"></div>
     <form id="chat-form">
       <textarea id="msg" placeholder="描述你的想法，例如：我想在 7 天内做一部关于数学和宇宙的 AI 短片"></textarea>
@@ -88,6 +89,8 @@
 <script>
 let projects = [];
 let activeId = null;
+let historyItems = [];
+let showAll = false;
 
 async function api(path, opts) {
   const res = await fetch(path, opts);
@@ -130,7 +133,8 @@ async function selectProject(id) {
   const done = p.tasks.filter(t => t.status === "done").length;
   const pct = total ? Math.round(done / total * 100) : 0;
   document.getElementById("bar-fill").style.width = pct + "%";
-  document.getElementById("progress-text").textContent = done + " / " + total + " 已完成（" + pct + "%）";
+  document.getElementById("progress-text").textContent =
+    done + " / " + total + " 已完成（" + pct + "%）";
 
   const box = document.getElementById("tasks");
   box.innerHTML = "";
@@ -162,7 +166,7 @@ async function selectProject(id) {
         await api("/api/tasks/" + t.id, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: sel.value }),
+          body: JSON.stringify({ status: sel.value })
         });
         await selectProject(id);
       } catch (e) {
@@ -178,6 +182,8 @@ async function selectProject(id) {
   const link = document.getElementById("export");
   link.href = "/api/projects/" + id + "/export";
   link.style.display = "inline-block";
+
+  renderHistory();
 }
 
 function addLog(who, text, isErr) {
@@ -217,6 +223,72 @@ function renderTrace(trace) {
   return d;
 }
 
+function renderHistory() {
+  const log = document.getElementById("chat-log");
+  const toggle = document.getElementById("filter-toggle");
+  log.innerHTML = "";
+
+  const filterId = (!showAll && activeId) ? activeId : null;
+
+  if (activeId) {
+    toggle.style.display = "inline";
+    toggle.textContent = showAll ? "只看 #" + activeId : "显示全部对话";
+  } else {
+    toggle.style.display = "none";
+  }
+
+  const shown = filterId
+    ? historyItems.filter(it => (it.projects || []).indexOf(filterId) >= 0)
+    : historyItems;
+
+  shown.forEach(it => {
+    const bubble = addLog(it.type === "user" ? "你" : "Curio", it.text);
+    if (it.type === "assistant") {
+      const tr = renderTrace(it.trace);
+      if (tr) bubble.appendChild(tr);
+    }
+  });
+
+  if (!shown.length) {
+    const hint = filterId
+      ? "这个项目还没有相关对话。点右上角切换成全部对话看看。"
+      : "还没有对话，在下面描述一个想法。";
+    const box = document.createElement("p");
+    box.className = "empty";
+    box.textContent = hint;
+    log.appendChild(box);
+  }
+
+  log.scrollTop = log.scrollHeight;
+}
+
+async function loadHistory() {
+  historyItems = await api("/api/session/messages");
+  renderHistory();
+}
+
+function touchedProjectIds(trace) {
+  const ids = [];
+  (trace || []).forEach(t => {
+    [t.args, t.result].forEach(s => {
+      if (!s) return;
+      const re = /"project_id"\s*:\s*(\d+)/g;
+      let m;
+      while ((m = re.exec(s)) !== null) {
+        const id = parseInt(m[1], 10);
+        if (ids.indexOf(id) < 0) ids.push(id);
+      }
+    });
+  });
+  return ids;
+}
+
+document.getElementById("filter-toggle").addEventListener("click", (e) => {
+  e.preventDefault();
+  showAll = !showAll;
+  renderHistory();
+});
+
 document.getElementById("chat-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = document.getElementById("msg");
@@ -225,6 +297,8 @@ document.getElementById("chat-form").addEventListener("submit", async (e) => {
 
   addLog("你", text);
   input.value = "";
+  const log = document.getElementById("chat-log");
+  log.scrollTop = log.scrollHeight;
 
   const btn = e.target.querySelector("button.send");
   btn.disabled = true;
@@ -234,11 +308,11 @@ document.getElementById("chat-form").addEventListener("submit", async (e) => {
     const data = await api("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text }),
+      body: JSON.stringify({ message: text })
     });
-    const bubble = addLog("Curio", data.answer);
-    const trace = renderTrace(data.trace);
-    if (trace) bubble.appendChild(trace);
+
+    const touched = touchedProjectIds(data.trace);
+    if (activeId && touched.indexOf(activeId) < 0) showAll = true;
 
     const before = projects.map(p => p.id).join(",");
     const list = await loadProjects();
@@ -246,6 +320,8 @@ document.getElementById("chat-form").addEventListener("submit", async (e) => {
     if (after !== before && list.length) {
       await selectProject(Math.max.apply(null, list.map(p => p.id)));
     }
+
+    await loadHistory();
   } catch (err) {
     addLog("出错", String(err), true);
   } finally {
@@ -268,6 +344,7 @@ document.getElementById("msg").addEventListener("keydown", (e) => {
 });
 
 loadProjects();
+loadHistory();
 </script>
 </body>
 </html>

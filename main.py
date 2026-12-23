@@ -1,5 +1,6 @@
 """Curio 后端：FastAPI 提供 API + 返回前端页面。"""
 
+import re
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -9,14 +10,16 @@ from pydantic import BaseModel
 
 import project_tools  # noqa: F401  导入即注册三个工具
 from core import run_agent
-from memory import get_conn
+from memory import get_conn, load_messages, save_message
+from prompt import SYSTEM_PROMPT
 
 BASE_DIR = Path(__file__).parent
 VALID_STATUS = {"todo", "doing", "done"}
+PID_RE = re.compile(r'"project_id"\s*:\s*(\d+)')
 
 app = FastAPI(
     title="Curio API",
-    version="0.1.0",
+    version="0.3.0",
     description="Turn Your Ideas Into Reality.",
 )
 
@@ -30,6 +33,7 @@ app.add_middleware(
 
 class ChatIn(BaseModel):
     message: str
+    session_id: str = "default"
 
 
 class TaskPatch(BaseModel):
@@ -46,7 +50,7 @@ def index():
 # ---------------- Agent ----------------
 
 def build_trace(messages):
-    """把 Agent 的 messages 提炼成执行过程：调了哪个工具、什么参数、返回了什么。"""
+    """提炼执行过程：调了哪个工具、什么参数、返回了什么。"""
     trace, pending = [], {}
     for m in messages:
         if m.get("role") == "assistant":
@@ -65,14 +69,95 @@ def build_trace(messages):
     return trace
 
 
+def touched_projects(trace):
+    """从工具的参数和返回值里找出这一轮涉及的项目 id。"""
+    ids = set()
+    for item in trace or []:
+        for text in (item.get("args") or "", item.get("result") or ""):
+            for m in PID_RE.findall(text):
+                ids.add(int(m))
+    return sorted(ids)
+
+
+def build_history(messages):
+    """把存下来的 messages 转成页面能渲染的对话记录，并标出每条关联的项目。"""
+    items, pending, last_user = [], [], None
+
+    for m in messages:
+        role = m.get("role")
+        if role == "system":
+            continue
+
+        if role == "user":
+            items.append({"type": "user", "text": m.get("content") or "", "projects": []})
+            last_user = len(items) - 1
+
+        elif role == "assistant":
+            calls = m.get("tool_calls") or []
+            for tc in calls:
+                pending.append(
+                    {
+                        "tool": tc["function"]["name"],
+                        "args": tc["function"]["arguments"],
+                        "result": "",
+                    }
+                )
+            if not calls and (m.get("content") or "").strip():
+                ids = touched_projects(pending)
+                items.append(
+                    {
+                        "type": "assistant",
+                        "text": m.get("content"),
+                        "trace": pending,
+                        "projects": ids,
+                    }
+                )
+                if last_user is not None:
+                    items[last_user]["projects"] = ids
+                pending = []
+                last_user = None
+
+        elif role == "tool":
+            for item in pending:
+                if not item["result"]:
+                    item["result"] = (m.get("content") or "")[:300]
+                    break
+
+    return items
+
+
 @app.post("/api/chat", summary="与 Agent 对话")
 def chat(inp: ChatIn):
-    answer, messages = run_agent(inp.message, max_steps=10, verbose=False)
+    sid = inp.session_id or "default"
+
+    history = load_messages(sid)
+    if not history:
+        history = [{"role": "system", "content": SYSTEM_PROMPT}]
+        save_message(sid, history[0])
+
+    user_msg = {"role": "user", "content": inp.message}
+    history.append(user_msg)
+    save_message(sid, user_msg)
+
+    start = len(history)
+    answer, messages = run_agent(
+        inp.message, messages=history, max_steps=10, verbose=False
+    )
+
+    for m in messages[start:]:
+        save_message(sid, m)
+
     return {
         "answer": answer,
         "message_count": len(messages),
         "trace": build_trace(messages),
+        "session_id": sid,
     }
+
+
+@app.get("/api/session/messages", summary="读取对话历史")
+def session_messages(session_id: str = "default"):
+    return build_history(load_messages(session_id))
 
 
 @app.get("/api/health", summary="健康检查")
