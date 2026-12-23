@@ -75,9 +75,9 @@ index.html -> FastAPI main.py -> core.py Agent Loop -> llm_service.py -> GLM
 
 ## 来源与改造
 
-本仓库可追溯的初始提交为 `8fd74a6`，原 README 将其描述为面向 IoT 设备维护的 LLM Agent。当前版本将应用场景改为项目工作空间，保留并发展工具注册与 Agent Loop，加入项目/任务 SQLite 存储、Web 界面、状态修改、导出和会话历史。
+Curio 的 Agent 实现学习参考了 GitHub 用户 [hongchenzhijin](https://github.com/hongchenzhijin) 的 [easiestAIagent-calculator](https://github.com/hongchenzhijin/easiestAIagent-calculator) 项目，具体参考文件为 [`agent.py`](https://github.com/hongchenzhijin/easiestAIagent-calculator/blob/main/agent.py)。感谢原作者提供的学习示例。
 
-当前 Git remote 和现有文件没有提供可核实的外部原项目地址、作者或许可证，因此这里不编造归属信息。如果初始实现参考了其他仓库，发布前必须补充其真实链接、作者、许可证及要求保留的声明。本说明不代替原项目的许可或署名。
+Curio 将应用场景扩展为项目管理工作空间，实现了独立的工具注册模块、多步骤 Agent Loop、项目与任务管理工具、SQLite 持久化、FastAPI 接口、Web 界面、任务状态修改、Markdown 导出、浏览器对话会话隔离及自动化测试。
 
 ## 仓库简介
 
