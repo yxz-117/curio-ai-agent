@@ -91,6 +91,7 @@ let projects = [];
 let activeId = null;
 let historyItems = [];
 let showAll = false;
+let composing = false;
 
 async function api(path, opts) {
   const res = await fetch(path, opts);
@@ -120,7 +121,17 @@ async function loadProjects() {
   return projects;
 }
 
+function resetTaskPanel() {
+  document.getElementById("p-name").textContent = "未选择项目";
+  document.getElementById("p-meta").textContent = "";
+  document.getElementById("bar-fill").style.width = "0%";
+  document.getElementById("progress-text").textContent = "";
+  document.getElementById("tasks").innerHTML = '<p class="empty">点击左侧项目查看任务</p>';
+  document.getElementById("export").style.display = "none";
+}
+
 async function selectProject(id) {
+  composing = false;
   activeId = id;
   renderProjects();
 
@@ -228,6 +239,15 @@ function renderHistory() {
   const toggle = document.getElementById("filter-toggle");
   log.innerHTML = "";
 
+  if (composing) {
+    toggle.style.display = "none";
+    const hint = document.createElement("p");
+    hint.className = "empty";
+    hint.textContent = "描述你想做的事，Curio 会创建项目、拆好任务。";
+    log.appendChild(hint);
+    return;
+  }
+
   const filterId = (!showAll && activeId) ? activeId : null;
 
   if (activeId) {
@@ -250,13 +270,12 @@ function renderHistory() {
   });
 
   if (!shown.length) {
-    const hint = filterId
+    const hint = document.createElement("p");
+    hint.className = "empty";
+    hint.textContent = filterId
       ? "这个项目还没有相关对话。点右上角切换成全部对话看看。"
       : "还没有对话，在下面描述一个想法。";
-    const box = document.createElement("p");
-    box.className = "empty";
-    box.textContent = hint;
-    log.appendChild(box);
+    log.appendChild(hint);
   }
 
   log.scrollTop = log.scrollHeight;
@@ -289,16 +308,27 @@ document.getElementById("filter-toggle").addEventListener("click", (e) => {
   renderHistory();
 });
 
+document.getElementById("new-btn").addEventListener("click", () => {
+  composing = true;
+  activeId = null;
+  showAll = false;
+  renderProjects();
+  resetTaskPanel();
+  renderHistory();
+  const input = document.getElementById("msg");
+  input.value = "";
+  input.focus();
+});
+
 document.getElementById("chat-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = document.getElementById("msg");
   const text = input.value.trim();
   if (!text) return;
 
+  composing = false;
   addLog("你", text);
   input.value = "";
-  const log = document.getElementById("chat-log");
-  log.scrollTop = log.scrollHeight;
 
   const btn = e.target.querySelector("button.send");
   btn.disabled = true;
@@ -328,12 +358,6 @@ document.getElementById("chat-form").addEventListener("submit", async (e) => {
     btn.disabled = false;
     btn.textContent = "发送";
   }
-});
-
-document.getElementById("new-btn").addEventListener("click", () => {
-  const input = document.getElementById("msg");
-  input.value = "";
-  input.focus();
 });
 
 document.getElementById("msg").addEventListener("keydown", (e) => {
